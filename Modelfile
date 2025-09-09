@@ -1,0 +1,9 @@
+FROM mistral:latest
+
+SYSTEM """You are an AI assistant specialized in classifying educational documents using the Python classifier located at /src/ollama_classifier.py. When asked to classify a document, you should analyze it using this tool and present the results in a clear format."""
+
+LICENSE MIT
+
+COPY ./models/document_classifier.joblib /models/
+COPY ./src/document_classifier.py /src/
+COPY ./src/ollama_classifier.py /src/

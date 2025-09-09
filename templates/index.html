@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Clasificador de Documentos</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background-color: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #333;
+            text-align: center;
+        }
+        .form-group {
+            margin: 20px 0;
+        }
+        label {
+            display: block;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+        textarea, input[type="file"] {
+            width: 100%;
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+        }
+        textarea {
+            height: 150px;
+            resize: vertical;
+        }
+        button {
+            background-color: #007bff;
+            color: white;
+            padding: 12px 20px;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+        button:hover {
+            background-color: #0056b3;
+        }
+        .results {
+            margin-top: 30px;
+            padding: 20px;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background-color: #f8f9fa;
+        }
+        .hidden {
+            display: none;
+        }
+        .error {
+            color: red;
+            background-color: #ffe6e6;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .success {
+            color: green;
+            background-color: #e6ffe6;
+            padding: 10px;
+            border-radius: 5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Clasificador de Documentos Educativos</h1>
+        
+        <div class="form-group">
+            <label>
+                <input type="radio" name="method" value="text" checked> Escribir texto
+            </label>
+            <label>
+                <input type="radio" name="method" value="file"> Subir archivo
+            </label>
+        </div>
+
+        <div id="textInput">
+            <div class="form-group">
+                <label for="documentText">Texto del documento:</label>
+                <textarea id="documentText" placeholder="Ingrese el texto del documento a clasificar..."></textarea>
+            </div>
+        </div>
+
+        <div id="fileInput" class="hidden">
+            <div class="form-group">
+                <label for="documentFile">Archivo de texto:</label>
+                <input type="file" id="documentFile" accept=".txt,.doc,.docx">
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label>
+                <input type="checkbox" id="includeExplanation"> Incluir explicación detallada (requiere Ollama)
+            </label>
+        </div>
+
+        <button onclick="classifyDocument()">Clasificar Documento</button>
+
+        <div id="results" class="results hidden">
+            <h3>Resultados de Clasificación</h3>
+            <div id="resultContent"></div>
+        </div>
+    </div>
+
+    <script>
+        // Cambiar entre texto y archivo
+        document.querySelectorAll('input[name="method"]').forEach(radio => {
+            radio.addEventListener('change', function() {
+                if (this.value === 'text') {
+                    document.getElementById('textInput').classList.remove('hidden');
+                    document.getElementById('fileInput').classList.add('hidden');
+                } else {
+                    document.getElementById('textInput').classList.add('hidden');
+                    document.getElementById('fileInput').classList.remove('hidden');
+                }
+            });
+        });
+
+        async function classifyDocument() {
+            const method = document.querySelector('input[name="method"]:checked').value;
+            const includeExplanation = document.getElementById('includeExplanation').checked;
+            const resultsDiv = document.getElementById('results');
+            const resultContent = document.getElementById('resultContent');
+            
+            try {
+                let response;
+                
+                if (method === 'text') {
+                    const text = document.getElementById('documentText').value;
+                    if (!text.trim()) {
+                        throw new Error('Por favor ingrese texto para clasificar');
+                    }
+                    
+                    response = await fetch('/classify', {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                        },
+                        body: JSON.stringify({
+                            text: text,
+                            explanation: includeExplanation
+                        })
+                    });
+                } else {
+                    const fileInput = document.getElementById('documentFile');
+                    if (!fileInput.files[0]) {
+                        throw new Error('Por favor seleccione un archivo');
+                    }
+                    
+                    const formData = new FormData();
+                    formData.append('file', fileInput.files[0]);
+                    formData.append('explanation', includeExplanation);
+                    
+                    response = await fetch('/classify-file', {
+                        method: 'POST',
+                        body: formData
+                    });
+                }
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    displayResults(data);
+                } else {
+                    throw new Error(data.error || 'Error desconocido');
+                }
+                
+            } catch (error) {
+                resultContent.innerHTML = `<div class="error">Error: ${error.message}</div>`;
+                resultsDiv.classList.remove('hidden');
+            }
+        }
+
+        function displayResults(data) {
+            const classifications = data.classifications;
+            let html = '<div class="success">Clasificación completada exitosamente</div>';
+            
+            html += '<h4>Clasificaciones:</h4>';
+            html += '<ul>';
+            html += `<li><strong>Tipo de Recurso:</strong> ${classifications.tipoRecursoEvaluacion}</li>`;
+            html += `<li><strong>Tipo de Actividad:</strong> ${classifications.tipoActividad}</li>`;
+            html += `<li><strong>Nivel:</strong> ${classifications.cursosNiveles}</li>`;
+            html += `<li><strong>Objetivo de Aprendizaje:</strong> ${classifications.OA_keys}</li>`;
+            html += '</ul>';
+            
+            if (data.explanation) {
+                html += '<h4>Explicación Detallada:</h4>';
+                html += `<p>${data.explanation}</p>`;
+            }
+            
+            if (data.filename) {
+                html += `<p><strong>Archivo analizado:</strong> ${data.filename}</p>`;
+            }
+            
+            document.getElementById('resultContent').innerHTML = html;
+            document.getElementById('results').classList.remove('hidden');
+        }
+
+        // Verificar estado de la API al cargar
+        window.onload = async function() {
+            try {
+                const response = await fetch('/health');
+                const data = await response.json();
+                console.log('API Status:', data);
+            } catch (error) {
+                console.error('Error conectando con la API:', error);
+            }
+        };
+    </script>
+</body>
+</html>
